@@ -29,10 +29,21 @@ function getCachePath(statusCode) {
   return path.join(options.cache, `${statusCode}.jpg`);
 }
 
+async function fetchFromHttpCat(statusCode) {
+  try {
+    const response = await superagent
+      .get(`https://http.cat/${statusCode}`)
+      .responseType('blob');
+    
+    return response.body;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function handleRequest(req, res) {
-  const statusCode = req.url.slice(1); // Видаляємо перший слеш
+  const statusCode = req.url.slice(1);
   
-  // Перевірка на валідний статус код
   if (!/^\d{3}$/.test(statusCode)) {
     res.writeHead(400, { 'Content-Type': 'text/plain' });
     res.end('Invalid status code');
@@ -59,12 +70,24 @@ async function handleRequest(req, res) {
 
 async function handleGet(req, res, statusCode, cachePath) {
   try {
+    // Спершу пробуємо з кешу
     const image = await fs.readFile(cachePath);
     res.writeHead(200, { 'Content-Type': 'image/jpeg' });
     res.end(image);
   } catch (error) {
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
-    res.end('Not Found');
+    // Якщо немає в кеші, пробуємо отримати з http.cat
+    console.log(`Картинка для ${statusCode} не знайдена в кеші, запит до http.cat...`);
+    const image = await fetchFromHttpCat(statusCode);
+    
+    if (image) {
+      // Зберігаємо в кеш для майбутніх запитів
+      await fs.writeFile(cachePath, image);
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      res.end(image);
+    } else {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+    }
   }
 }
 
@@ -102,8 +125,12 @@ async function startServer() {
   const server = http.createServer(handleRequest);
 
   server.listen(options.port, options.host, () => {
-    console.log(`Сервер запущено на http://${options.host}:${options.port}`);
+    console.log(`Проксі-сервер запущено на http://${options.host}:${options.port}`);
     console.log(`Директорія кешу: ${options.cache}`);
+  });
+
+  server.on('error', (error) => {
+    console.error('Помилка сервера:', error);
   });
 }
 
