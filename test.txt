@@ -1,14 +1,18 @@
-# Тестування GET (картинка не існує)
-curl -X GET http://localhost:3000/200
+# Тестування проксі-функціоналу
+# Перший запит - має завантажити з http.cat та зберегти в кеш
+curl -X GET http://localhost:3000/200 --output first-request.jpg
 
-# Тестування PUT
-curl -X PUT http://localhost:3000/200 --data-binary "@test-image.jpg"
+# Другий запит - має взяти з кешу
+curl -X GET http://localhost:3000/200 --output second-request.jpg
 
-# Тестування GET (картинка існує)
-curl -X GET http://localhost:3000/200 --output downloaded.jpg
+# Тестування неіснуючого статус коду
+curl -X GET http://localhost:3000/999
+
+# Тестування PUT з локальною картинкою
+curl -X PUT http://localhost:3000/201 --data-binary "@custom-image.jpg"
 
 # Тестування DELETE
-curl -X DELETE http://localhost:3000/200
+curl -X DELETE http://localhost:3000/201
 
-# Тестування недозволеного методу
-curl -X POST http://localhost:3000/200
+# Перевірка, що картинка видалена
+curl -X GET http://localhost:3000/201
