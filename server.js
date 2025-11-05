@@ -16,7 +16,6 @@ program
 
 const options = program.opts();
 
-// Створення директорії кешу, якщо її немає
 async function ensureCacheDir() {
   try {
     await fs.access(options.cache);
@@ -26,14 +25,81 @@ async function ensureCacheDir() {
   }
 }
 
-// Запуск сервера
+function getCachePath(statusCode) {
+  return path.join(options.cache, `${statusCode}.jpg`);
+}
+
+async function handleRequest(req, res) {
+  const statusCode = req.url.slice(1); // Видаляємо перший слеш
+  
+  // Перевірка на валідний статус код
+  if (!/^\d{3}$/.test(statusCode)) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Invalid status code');
+    return;
+  }
+
+  const cachePath = getCachePath(statusCode);
+
+  switch (req.method) {
+    case 'GET':
+      await handleGet(req, res, statusCode, cachePath);
+      break;
+    case 'PUT':
+      await handlePut(req, res, statusCode, cachePath);
+      break;
+    case 'DELETE':
+      await handleDelete(req, res, statusCode, cachePath);
+      break;
+    default:
+      res.writeHead(405, { 'Content-Type': 'text/plain' });
+      res.end('Method Not Allowed');
+  }
+}
+
+async function handleGet(req, res, statusCode, cachePath) {
+  try {
+    const image = await fs.readFile(cachePath);
+    res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    res.end(image);
+  } catch (error) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not Found');
+  }
+}
+
+async function handlePut(req, res, statusCode, cachePath) {
+  const chunks = [];
+  
+  req.on('data', chunk => chunks.push(chunk));
+  req.on('end', async () => {
+    try {
+      const image = Buffer.concat(chunks);
+      await fs.writeFile(cachePath, image);
+      res.writeHead(201, { 'Content-Type': 'text/plain' });
+      res.end('Created');
+    } catch (error) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Internal Server Error');
+    }
+  });
+}
+
+async function handleDelete(req, res, statusCode, cachePath) {
+  try {
+    await fs.unlink(cachePath);
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('OK');
+  } catch (error) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not Found');
+  }
+}
+
 async function startServer() {
   await ensureCacheDir();
   
-  const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Hello World!\n');
-  });
+  const server = http.createServer(handleRequest);
 
   server.listen(options.port, options.host, () => {
     console.log(`Сервер запущено на http://${options.host}:${options.port}`);
